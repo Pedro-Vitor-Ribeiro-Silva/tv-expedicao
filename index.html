@@ -144,7 +144,7 @@
     display: flex; justify-content: space-between; align-items: baseline;
   }
   .caixa h2 small { font: 700 .62em var(--f-texto); text-transform: none; letter-spacing: 0; color: var(--tinta-suave); }
-  .coletas { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .coletas { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   .col h3.conta-ml { font-size: clamp(14px, min(2.6vh, 1.35vw), 30px); line-height: 1.05; letter-spacing: .02em; border-bottom: 2px solid var(--ml); padding-bottom: 3px; margin-bottom: 4px; display: block; }
   .col .coleta { flex-wrap: wrap; row-gap: 2px; }
   .col { padding: clamp(6px, .9vh, 12px) clamp(8px, .9vw, 14px); border-left: 2px solid var(--linha); overflow: hidden; display: flex; flex-direction: column; gap: clamp(3px, .5vh, 7px); }
@@ -183,8 +183,12 @@
   .envio .st { grid-column: 3; grid-row: 1; justify-self: end; align-self: center; white-space: nowrap; max-width: none; }
   .envio .info { grid-column: 1 / -1; grid-row: 2; }
   /* troca de página: a atual sai para a esquerda, a próxima entra pela direita, linha a linha */
-  .full .envio.sai { animation: envio-sai .3s ease-in forwards; }
-  .full .envio.entra { animation: envio-entra .5s cubic-bezier(.2, .8, .2, 1) both; }
+  .full .envio.sai, .col .coleta.sai { animation: envio-sai .3s ease-in forwards; }
+  .full .envio.entra, .col .coleta.entra { animation: envio-entra .5s cubic-bezier(.2, .8, .2, 1) both; }
+  .col .coleta[hidden] { display: none; }
+  .col { min-height: 0; }
+  .col .full-tempo { flex: none; margin: -2px 0 2px; height: 4px; }
+  .col h3.conta-ml .pag { float: right; font: 700 .6em/1.6 var(--f-texto); color: var(--tinta-suave); margin-left: 4px; }
   @keyframes envio-sai { to { opacity: 0; transform: translateX(-60px); } }
   @keyframes envio-entra { from { opacity: 0; transform: translateX(80px); } }
   /* barrinha que enche até a próxima página */
@@ -363,6 +367,8 @@ async function carregar() {
   if (DEMO) {
     estado = dadosDemo();
     if (new URLSearchParams(location.search).has('muitos'))
+      estado.contas[1].coletas = Array.from({ length: 9 }, (_, i) => ({ tipo: i < 2 ? 'realizada' : 'prevista', status: i < 2 ? 'CONCLUÍDA' : 'PROGRAMADA', inicio: `${String(8 + i).padStart(2, '0')}:00`, fim: `${String(9 + i).padStart(2, '0')}:00` }));
+    if (new URLSearchParams(location.search).has('muitos'))
       estado.contas[0].envios_full = Array.from({ length: 11 }, (_, i) => ({ numero: String(83541000 + i * 137), produto: i % 2 ? 'FULL 2,5MM 100 METROS' : 'FIO 10MM 50 e 100 METROS', unidades: String(500 + i * 100), data: `${i + 1}/dez 2026`, status: i % 3 ? 'Em preparação' : 'Recebimento pendente' }));
 
     desenhar(); return;
@@ -468,11 +474,9 @@ function classeColetaML(c) {
 }
 
 function desenharColetas() {
-  const agora = minutos(agoraSP().hm);
-
   // Mercado Livre: uma coluna por conta, lado a lado
   const contas = estado.contas.slice().sort((a, b) => apelido(a).localeCompare(apelido(b), 'pt-BR'));
-  $('coletas').innerHTML = contas.map(conta => {
+  const html = contas.map(conta => {
     const lista = (conta.coletas || []).slice().sort((a, b) => minutos(a.inicio) - minutos(b.inicio));
     let proximaMarcada = false;
     const linhas = lista.map(c => {
@@ -481,9 +485,25 @@ function desenharColetas() {
       else if (cls === 'atrasada' && !proximaMarcada) { proximaMarcada = true; }
       return `<div class="coleta ${cls}"><span>${esc(c.inicio)}–${esc(c.fim)}</span><span class="st">${st}</span></div>`;
     }).join('');
-    return `<div class="col"><h3 class="conta-ml" title="${esc(conta.nome || '')}">${esc(apelido(conta))}</h3>${linhas || '<span class="vazio">Sem coleta hoje.</span>'}</div>`;
+    return `<div class="col" data-conta="${esc(conta.conta_id)}"><h3 class="conta-ml" title="${esc(conta.nome || '')}">${esc(apelido(conta))}<span class="pag"></span></h3>` +
+      `<div class="full-tempo" hidden><i></i></div>${linhas || '<span class="vazio">Sem coleta hoje.</span>'}</div>`;
   }).join('') || '<div class="col"><span class="vazio">Nenhuma conta do ML enviou dados ainda.</span></div>';
+  if (html === coletasHtml) return;   // não redesenha à toa (não corta a animação)
+  coletasHtml = html;
+  // guarda a página de cada coluna para continuar de onde estava
+  const paginaDe = {};
+  for (const [id, p] of Object.entries(coletasPag)) { paginaDe[id] = p.pagina; p.parar(); }
+  coletasPag = {};
+  $('coletas').innerHTML = html;
+  for (const col of $('coletas').querySelectorAll('.col[data-conta]')) {
+    const id = col.dataset.conta, pag = col.querySelector('.pag');
+    const p = new Paginador(col, '.coleta', col.querySelector('.full-tempo'), (i, n) => { pag.textContent = n > 1 ? `${i + 1}/${n}` : ''; });
+    p.pagina = paginaDe[id] || 0;
+    coletasPag[id] = p;
+    p.paginar();
+  }
 }
+let coletasHtml = null, coletasPag = {};
 
 function desenharFull() {
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
@@ -508,61 +528,83 @@ function desenharFull() {
   if (html === fullHtml) return;
   fullHtml = html;
   $('lista-full').innerHTML = html;
-  paginarFull();
+  fullPag.paginar();
 }
+let fullTotal = 0, fullHtml = null;
 
-// Se os envios não cabem na caixa, divide em páginas que cabem inteiras
-// e troca de página a cada FULL_PAGINA_SEG segundos.
-const FULL_PAGINA_SEG = 5;
-let fullTotal = 0, fullPaginas = [], fullPagina = 0, fullHtml = null, fullTimer = null;
-function paginarFull() {
-  const box = $('lista-full');
-  const linhas = [...box.querySelectorAll('.envio')];
-  linhas.forEach(l => { l.hidden = false; });
-  const cs = getComputedStyle(box);
-  const altura = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  fullPaginas = [];
-  let atual = [], usado = 0;
-  for (const l of linhas) {
-    const h = l.offsetHeight;
-    if (atual.length && usado + h > altura) { fullPaginas.push(atual); atual = []; usado = 0; }
-    atual.push(l); usado += h;
+// ============================================================== paginação (Full e colunas de coletas)
+// Quando os itens não cabem na caixa, divide em páginas que cabem inteiras e troca a cada
+// PAGINA_SEG segundos: a página atual sai para a esquerda, a próxima entra pela direita,
+// e uma barrinha mostra quanto falta para virar.
+const PAGINA_SEG = 5;
+class Paginador {
+  constructor(caixa, seletor, barra, aoMudar) {
+    Object.assign(this, { caixa, seletor, barra, aoMudar, pagina: 0, paginas: [], timer: null, virada: null });
   }
-  if (atual.length) fullPaginas.push(atual);
-  if (fullPagina >= fullPaginas.length) fullPagina = 0;
-  mostrarPaginaFull();
+  parar() { clearTimeout(this.timer); clearTimeout(this.virada); }
+  paginar() {
+    this.parar();
+    const itens = [...this.caixa.querySelectorAll(this.seletor)];
+    itens.forEach(l => { l.hidden = false; l.classList.remove('sai', 'entra'); });
+    if (this.barra) this.barra.hidden = true;
+    this.paginas = [];
+    if (itens.length) {
+      const caixa = this.caixa.getBoundingClientRect();
+      const limite = this.caixa.clientHeight - parseFloat(getComputedStyle(this.caixa).paddingBottom);
+      // reserva o espaço da barrinha (ela aparece quando há mais de uma página)
+      // (só quando ela fica dentro da caixa, como nas colunas de coletas)
+      const reserva = this.barra && this.caixa.contains(this.barra) ? 8 : 0;
+      const inicio = itens[0].getBoundingClientRect().top - caixa.top + reserva;
+      let atual = [], desloca = 0;
+      for (const l of itens) {
+        const r = l.getBoundingClientRect();
+        const fundo = r.bottom - caixa.top + reserva - desloca;
+        if (atual.length && fundo > limite) {
+          this.paginas.push(atual); atual = [];
+          desloca = r.top - caixa.top + reserva - inicio;
+        }
+        atual.push(l);
+      }
+      this.paginas.push(atual);
+    }
+    if (this.pagina >= this.paginas.length) this.pagina = 0;
+    this.mostrar();
+  }
+  mostrar() {
+    this.paginas.forEach((pg, i) => pg.forEach(l => { l.hidden = i !== this.pagina; }));
+    this.aoMudar(this.pagina, this.paginas.length);
+    this.agendar();
+  }
+  agendar() {
+    clearTimeout(this.timer);
+    const n = this.paginas.length;
+    if (this.barra) {
+      this.barra.hidden = n < 2;
+      this.barra.classList.remove('roda');
+      if (n > 1) { this.barra.style.setProperty('--dur', PAGINA_SEG + 's'); void this.barra.offsetWidth; this.barra.classList.add('roda'); }
+    }
+    if (n > 1) this.timer = setTimeout(() => this.virar(), PAGINA_SEG * 1000);
+  }
+  virar() {
+    const sai = this.paginas[this.pagina] || [];
+    sai.forEach((l, i) => { l.classList.remove('entra'); l.style.animationDelay = `${i * 50}ms`; void l.offsetWidth; l.classList.add('sai'); });
+    this.virada = setTimeout(() => {
+      this.pagina = (this.pagina + 1) % this.paginas.length;
+      this.paginas.forEach((pg, i) => pg.forEach(l => { l.hidden = i !== this.pagina; l.classList.remove('sai', 'entra'); }));
+      this.paginas[this.pagina].forEach((l, i) => { l.style.animationDelay = `${i * 90}ms`; void l.offsetWidth; l.classList.add('entra'); });
+      this.aoMudar(this.pagina, this.paginas.length);
+      this.agendar();
+    }, 300 + sai.length * 50);
+  }
 }
-function mostrarPaginaFull() {
-  const n = fullPaginas.length;
-  fullPaginas.forEach((pg, i) => pg.forEach(l => { l.hidden = i !== fullPagina; l.classList.remove('sai', 'entra'); }));
-  $('full-sub').textContent = fullTotal
-    ? `${fullTotal} envio${fullTotal > 1 ? 's' : ''}${n > 1 ? ` · ${fullPagina + 1}/${n}` : ''}` : '';
-  agendarProximaFull();
-}
-// barrinha + próxima troca (só quando há mais de uma página)
-function agendarProximaFull() {
-  clearTimeout(fullTimer);
-  const barra = $('full-tempo');
-  barra.hidden = fullPaginas.length < 2;
-  barra.classList.remove('roda');
-  if (fullPaginas.length < 2) return;
-  barra.style.setProperty('--dur', FULL_PAGINA_SEG + 's');
-  void barra.offsetWidth; barra.classList.add('roda');
-  fullTimer = setTimeout(virarPaginaFull, FULL_PAGINA_SEG * 1000);
-}
-function virarPaginaFull() {
-  if (fullPaginas.length < 2) return;
-  const sai = fullPaginas[fullPagina] || [];
-  sai.forEach((l, i) => { l.classList.remove('entra'); l.style.animationDelay = `${i * 50}ms`; void l.offsetWidth; l.classList.add('sai'); });
-  setTimeout(() => {
-    fullPagina = (fullPagina + 1) % fullPaginas.length;
-    fullPaginas.forEach((pg, i) => pg.forEach(l => { l.hidden = i !== fullPagina; l.classList.remove('sai', 'entra'); }));
-    fullPaginas[fullPagina].forEach((l, i) => { l.style.animationDelay = `${i * 90}ms`; void l.offsetWidth; l.classList.add('entra'); });
-    $('full-sub').textContent = `${fullTotal} envio${fullTotal > 1 ? 's' : ''} · ${fullPagina + 1}/${fullPaginas.length}`;
-    agendarProximaFull();
-  }, 300 + sai.length * 50);
-}addEventListener('resize', () => { if (estado.contas.length) paginarFull(); });
-
+const fullPag = new Paginador($('lista-full'), '.envio', $('full-tempo'), (i, n) => {
+  $('full-sub').textContent = fullTotal ? `${fullTotal} envio${fullTotal > 1 ? 's' : ''}${n > 1 ? ` · ${i + 1}/${n}` : ''}` : '';
+});
+let refazerPaginas;
+addEventListener('resize', () => {
+  clearTimeout(refazerPaginas);
+  refazerPaginas = setTimeout(() => { fullPag.paginar(); Object.values(coletasPag).forEach(p => p.paginar()); }, 200);
+});
 function desenharAvisos() {
   const avisos = [];
   const agora = Date.now();
