@@ -180,9 +180,17 @@
   .envio .num { grid-column: 2; grid-row: 1; }
   .envio .st { grid-column: 3; grid-row: 1; justify-self: end; align-self: center; white-space: nowrap; max-width: none; }
   .envio .info { grid-column: 1 / -1; grid-row: 2; }
-  .full.virou { animation: full-vira .45s ease-out; }
-  @keyframes full-vira { from { opacity: 0; transform: translateY(8px); } }
-  @media (prefers-reduced-motion: reduce) { .full.virou { animation: none; } }
+  /* troca de página: a atual sai para a esquerda, a próxima entra pela direita, linha a linha */
+  .full .envio.sai { animation: envio-sai .3s ease-in forwards; }
+  .full .envio.entra { animation: envio-entra .5s cubic-bezier(.2, .8, .2, 1) both; }
+  @keyframes envio-sai { to { opacity: 0; transform: translateX(-60px); } }
+  @keyframes envio-entra { from { opacity: 0; transform: translateX(80px); } }
+  /* barrinha que enche até a próxima página */
+  .full-tempo { height: 5px; background: var(--linha); overflow: hidden; }
+  .full-tempo i { display: block; height: 100%; background: #ff7400; transform-origin: left; transform: scaleX(0); }
+  .full-tempo.roda i { animation: full-tempo var(--dur, 5s) linear forwards; }
+  @keyframes full-tempo { to { transform: scaleX(1); } }
+  @media (prefers-reduced-motion: reduce) { .full .envio.sai, .full .envio.entra, .full-tempo.roda i { animation: none; } }
 
 
   /* ---------------------------------------------------------------- mensagem do admin */
@@ -281,6 +289,7 @@
 
     <article class="etiqueta caixa">
       <h2>Full Mercado Livre <small id="full-sub"></small></h2>
+      <div class="full-tempo" id="full-tempo" hidden><i></i></div>
       <div class="full" id="lista-full"></div>
     </article>
   </section>
@@ -479,7 +488,7 @@ function desenharFull() {
   const envios = estado.contas.flatMap(c => (c.envios_full || []).map(e => ({ ...e, conta: apelido(c), d: dataFull(e.data) })))
     .sort((a, b) => (a.d ? a.d.getTime() : Infinity) - (b.d ? b.d.getTime() : Infinity));
   fullTotal = envios.length;
-  $('lista-full').innerHTML = envios.map(e => {
+  const html = envios.map(e => {
     let dia = 'sem data', hojeCls = '';
     if (e.d) {
       const diff = Math.round((e.d - hoje) / 86400000);
@@ -494,13 +503,16 @@ function desenharFull() {
       <span class="st ${prep ? 'prep' : ''}">${esc(e.status || '')}</span>
     </div>`;
   }).join('') || '<span class="vazio">Nenhum envio Full em preparação ou aguardando recebimento.</span>';
+  if (html === fullHtml) return;
+  fullHtml = html;
+  $('lista-full').innerHTML = html;
   paginarFull();
 }
 
 // Se os envios não cabem na caixa, divide em páginas que cabem inteiras
 // e troca de página a cada FULL_PAGINA_SEG segundos.
-const FULL_PAGINA_SEG = 10;
-let fullTotal = 0, fullPaginas = [], fullPagina = 0;
+const FULL_PAGINA_SEG = 5;
+let fullTotal = 0, fullPaginas = [], fullPagina = 0, fullHtml = null, fullTimer = null;
 function paginarFull() {
   const box = $('lista-full');
   const linhas = [...box.querySelectorAll('.envio')];
@@ -516,24 +528,38 @@ function paginarFull() {
   }
   if (atual.length) fullPaginas.push(atual);
   if (fullPagina >= fullPaginas.length) fullPagina = 0;
-  mostrarPaginaFull(false);
+  mostrarPaginaFull();
 }
-function mostrarPaginaFull(animar) {
+function mostrarPaginaFull() {
   const n = fullPaginas.length;
-  fullPaginas.forEach((pg, i) => pg.forEach(l => { l.hidden = i !== fullPagina; }));
+  fullPaginas.forEach((pg, i) => pg.forEach(l => { l.hidden = i !== fullPagina; l.classList.remove('sai', 'entra'); }));
   $('full-sub').textContent = fullTotal
     ? `${fullTotal} envio${fullTotal > 1 ? 's' : ''}${n > 1 ? ` · ${fullPagina + 1}/${n}` : ''}` : '';
-  if (animar && n > 1) {
-    const box = $('lista-full');
-    box.classList.remove('virou'); void box.offsetWidth; box.classList.add('virou');
-  }
+  agendarProximaFull();
 }
-setInterval(() => {
+// barrinha + próxima troca (só quando há mais de uma página)
+function agendarProximaFull() {
+  clearTimeout(fullTimer);
+  const barra = $('full-tempo');
+  barra.hidden = fullPaginas.length < 2;
+  barra.classList.remove('roda');
   if (fullPaginas.length < 2) return;
-  fullPagina = (fullPagina + 1) % fullPaginas.length;
-  mostrarPaginaFull(true);
-}, FULL_PAGINA_SEG * 1000);
-addEventListener('resize', () => { if (estado.contas.length) paginarFull(); });
+  barra.style.setProperty('--dur', FULL_PAGINA_SEG + 's');
+  void barra.offsetWidth; barra.classList.add('roda');
+  fullTimer = setTimeout(virarPaginaFull, FULL_PAGINA_SEG * 1000);
+}
+function virarPaginaFull() {
+  if (fullPaginas.length < 2) return;
+  const sai = fullPaginas[fullPagina] || [];
+  sai.forEach((l, i) => { l.style.animationDelay = `${i * 50}ms`; l.classList.add('sai'); });
+  setTimeout(() => {
+    fullPagina = (fullPagina + 1) % fullPaginas.length;
+    fullPaginas.forEach((pg, i) => pg.forEach(l => { l.hidden = i !== fullPagina; l.classList.remove('sai', 'entra'); }));
+    fullPaginas[fullPagina].forEach((l, i) => { l.style.animationDelay = `${i * 90}ms`; void l.offsetWidth; l.classList.add('entra'); });
+    $('full-sub').textContent = `${fullTotal} envio${fullTotal > 1 ? 's' : ''} · ${fullPagina + 1}/${fullPaginas.length}`;
+    agendarProximaFull();
+  }, 300 + sai.length * 50);
+}addEventListener('resize', () => { if (estado.contas.length) paginarFull(); });
 
 function desenharAvisos() {
   const avisos = [];
