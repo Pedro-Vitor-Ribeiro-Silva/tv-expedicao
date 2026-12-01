@@ -161,7 +161,9 @@
   .coleta.atrasada .st { background: var(--alerta); color: #fff; }
   .coleta.proxima { background: var(--tinta); color: var(--etiqueta); margin: 0 -6px; padding: 3px 6px; border-radius: 3px; }
   .coleta.proxima .conta { color: #cfcac0; }
-  .coleta.proxima .st { background: var(--atencao); color: var(--tinta); }
+  .coleta.proxima .st { background: var(--ml); color: var(--tinta); }
+  /* "prevista" / "a caminho" em amarelo do Mercado Livre */
+  .coleta:not(.feita):not(.atrasada):not(.cancelada) .st { background: var(--ml); color: var(--tinta); }
   .vazio { color: var(--tinta-suave); font: 500 clamp(12px, 1.7vh, 20px)/1.3 var(--f-texto); }
 
   .full { flex: 1; min-height: 0; overflow: hidden; padding: clamp(4px, .6vh, 8px) clamp(12px, 1.2vw, 20px); display: flex; flex-direction: column; }
@@ -173,7 +175,7 @@
   .envio .info { font: 600 clamp(14px, min(2.3vh, 1.25vw), 28px)/1.2 var(--f-texto); color: var(--tinta); min-width: 0; }
   .envio .info b { color: var(--tinta); font: 800 1.2em/1 var(--f-display); text-transform: uppercase; }
   .envio .st { white-space: normal; max-width: 9em; font: 800 clamp(13px, min(2.2vh, 1.2vw), 26px)/1.1 var(--f-texto); padding: 5px 8px; text-align: center; border-radius: 3px; background: #f1ede4; }
-  .envio .st.prep { background: var(--atencao); }
+  .envio .st.prep { background: var(--ml); }
   .envio[hidden] { display: none; }
   /* colunas alinhadas entre as linhas */
   .envio .dia { grid-column: 1; grid-row: 1; justify-self: start; }
