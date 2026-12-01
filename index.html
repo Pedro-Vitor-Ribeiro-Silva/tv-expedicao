@@ -551,7 +551,7 @@ function agendarProximaFull() {
 function virarPaginaFull() {
   if (fullPaginas.length < 2) return;
   const sai = fullPaginas[fullPagina] || [];
-  sai.forEach((l, i) => { l.style.animationDelay = `${i * 50}ms`; l.classList.add('sai'); });
+  sai.forEach((l, i) => { l.classList.remove('entra'); l.style.animationDelay = `${i * 50}ms`; void l.offsetWidth; l.classList.add('sai'); });
   setTimeout(() => {
     fullPagina = (fullPagina + 1) % fullPaginas.length;
     fullPaginas.forEach((pg, i) => pg.forEach(l => { l.hidden = i !== fullPagina; l.classList.remove('sai', 'entra'); }));
