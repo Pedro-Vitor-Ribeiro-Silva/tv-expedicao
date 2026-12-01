@@ -190,7 +190,7 @@
   .full-tempo i { display: block; height: 100%; background: #ff7400; transform-origin: left; transform: scaleX(0); }
   .full-tempo.roda i { animation: full-tempo var(--dur, 5s) linear forwards; }
   @keyframes full-tempo { to { transform: scaleX(1); } }
-  @media (prefers-reduced-motion: reduce) { .full .envio.sai, .full .envio.entra, .full-tempo.roda i { animation: none; } }
+  /* animação da troca de página fica ligada mesmo com "reduzir movimento" no Windows (pedido do usuário) */
 
 
   /* ---------------------------------------------------------------- mensagem do admin */
